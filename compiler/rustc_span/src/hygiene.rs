@@ -1085,7 +1085,8 @@ impl SyntaxContext {
                 | DesugaringKind::WhileLoop
                 | DesugaringKind::OpaqueTy
                 | DesugaringKind::Async
-                | DesugaringKind::Await,
+                | DesugaringKind::Await
+                | DesugaringKind::DocTest,
                 ..,
             ) => false,
             ExpnKind::AstPass(_) | ExpnKind::Desugaring(..) => true, // well, it's "external"
@@ -1342,6 +1343,7 @@ impl MacroKind {
 #[derive(Clone, Copy, Debug, PartialEq, Encodable, Decodable, StableHash)]
 pub enum AstPass {
     StdImports,
+    DocTests,
     TestHarness,
     ProcMacroHarness,
 }
@@ -1350,6 +1352,7 @@ impl AstPass {
     pub fn descr(self) -> &'static str {
         match self {
             AstPass::StdImports => "standard library imports",
+            AstPass::DocTests => "doc tests",
             AstPass::TestHarness => "test harness",
             AstPass::ProcMacroHarness => "proc macro harness",
         }
@@ -1393,6 +1396,8 @@ pub enum DesugaringKind {
         is_source_literal_for_diagnostics_only: bool,
     },
     RangeExpr,
+    /// A documentation test
+    DocTest,
 }
 
 impl DesugaringKind {
@@ -1417,6 +1422,7 @@ impl DesugaringKind {
                 "expression that expanded into a format string literal"
             }
             DesugaringKind::RangeExpr => "range expression",
+            DesugaringKind::DocTest => "documentation test",
         }
     }
 
@@ -1437,6 +1443,7 @@ impl DesugaringKind {
             DesugaringKind::PatTyRange => value == "PatTyRange",
             DesugaringKind::FormatLiteral { .. } => value == "FormatLiteral",
             DesugaringKind::RangeExpr => value == "RangeExpr",
+            DesugaringKind::DocTest => value == "DocTest",
         }
     }
 }

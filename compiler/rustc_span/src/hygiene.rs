@@ -1087,7 +1087,8 @@ impl SyntaxContext {
                 | DesugaringKind::Async
                 | DesugaringKind::Await,
                 ..,
-            ) => false,
+            )
+            | ExpnKind::AstPass(AstPass::DocTests) => false,
             ExpnKind::AstPass(_) | ExpnKind::Desugaring(..) => true, // well, it's "external"
             ExpnKind::Macro(MacroKind::Bang, _) => {
                 // Dummy span for the `def_site` means it's an external macro.

@@ -337,12 +337,6 @@ fn mk_unit_test(
     );
 
     let entrypoint_sp = item_span.apply_mark(doctest_expn_id.to_expn_id(), Transparency::Opaque);
-
-    // creates fn() -> ()
-    let ret_ty = cx.ty(entrypoint_sp, ast::TyKind::Tup(ThinVec::new()));
-    let decl = cx.fn_decl(ThinVec::new(), ast::FnRetTy::Ty(ret_ty));
-    let sig = ast::FnSig { decl, header: ast::FnHeader::default(), span: entrypoint_sp };
-
     let entrypoint_ident = Ident::new(doctest_name, entrypoint_sp);
 
     match expand_mode {
@@ -365,20 +359,44 @@ fn mk_unit_test(
                     entrypoint_sp,
                 ));
             }
+            let sp = entrypoint_sp;
+
+            // `::std::<names...>`, built by hand since std_path() only gives `$crate` paths
+            let std_path = |names: &[&str]| -> ast::Path {
+                let mut idents = vec![Ident::new(kw::PathRoot, sp), Ident::new(sym::std, sp)];
+                idents.extend(names.iter().map(|n| Ident::new(Symbol::intern(n), sp)));
+                cx.path(sp, &idents)
+            };
 
             let mut stmts = parse_info.stmts;
+            let ret_ty;
+
             if parse_info.has_main_fn {
                 let main_ident = Ident::new(
                     sym::main,
                     item_span.with_ctxt(syntax_context_inside_the_generated_code),
                 );
 
-                // creates main()
-                let call = cx.expr_call_ident(entrypoint_sp, main_ident, ThinVec::new());
-                stmts.push(cx.stmt_expr(call));
+                // main()
+                let call_main = cx.expr_call_ident(sp, main_ident, ThinVec::new());
+
+                // ::std::process::Termination::report(main())
+                let report_fn = cx.expr_path(std_path(&["process", "Termination", "report"]));
+                let report = cx.expr_call(sp, report_fn, thin_vec![call_main]);
+
+                // ::std::process::ExitCode
+                ret_ty = cx.ty_path(std_path(&["process", "ExitCode"]));
+
+                stmts.push(cx.stmt_expr(report));
+            } else {
+                // ()
+                ret_ty = cx.ty(entrypoint_sp, ast::TyKind::Tup(ThinVec::new()));
             }
 
-            // creates fn <entrypoint>() -> () { ... }
+            let decl = cx.fn_decl(ThinVec::new(), ast::FnRetTy::Ty(ret_ty));
+            let sig = ast::FnSig { decl, header: ast::FnHeader::default(), span: entrypoint_sp };
+
+            // creates fn <entrypoint>() -> ()/ExitCode { ... }
             let entrypoint = cx.item(
                 entrypoint_sp,
                 attrs,
@@ -429,6 +447,11 @@ fn mk_unit_test(
                 doctest_name.as_str(),
                 collected_doctest.config.compile_fail,
             );
+
+            // creates fn() -> ()
+            let ret_ty = cx.ty(entrypoint_sp, ast::TyKind::Tup(ThinVec::new()));
+            let decl = cx.fn_decl(ThinVec::new(), ast::FnRetTy::Ty(ret_ty));
+            let sig = ast::FnSig { decl, header: ast::FnHeader::default(), span: entrypoint_sp };
 
             let entrypoint = cx.item(
                 entrypoint_sp,
